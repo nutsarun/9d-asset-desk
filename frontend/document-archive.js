@@ -121,6 +121,8 @@ async function archiveTransaction(tx,{replaceExisting=false}={}){
   if(!uploaded?.id||!uploaded.webUrl)throw Error('ไม่ได้รับข้อมูลยืนยันไฟล์จาก SharePoint');
   tx.pdfStatus='saved';tx.pdfUrl=uploaded.webUrl;tx.pdfName=name;tx.pdfError='';
   persist();
+  try{await window.nineHistoryStore?.save(tx,{interactive:false})}
+  catch(e){showToast('PDF บันทึกแล้ว แต่ลิงก์ในทะเบียนประวัติยังไม่ซิงค์: '+e.message,'error')}
   showToast('จัดเก็บ PDF ใน SharePoint สำเร็จ: '+name,'success');
   return {ok:true,url:uploaded.webUrl,name};
  }catch(err){
