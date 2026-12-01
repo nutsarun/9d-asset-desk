@@ -24,5 +24,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend
+      # GitHub's artifact metadata API can lag immediately after upload.
+      - name: Allow Pages artifact metadata to settle
+        run: sleep 15
       - uses: actions/deploy-pages@v4
         id: deployment
