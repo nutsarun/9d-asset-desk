@@ -2060,8 +2060,14 @@ const loginResponse = await msalInstance.loginPopup({ scopes: ["User.Read"] });<
             const y = now.getFullYear();
             const m = String(now.getMonth() + 1).padStart(2, '0');
             const d = String(now.getDate()).padStart(2, '0');
-            const seq = String(transactions.length + 1).padStart(3, '0');
-            return `${prefix}-${y}${m}${d}-${seq}`;
+            const dayPrefix = `${prefix}-${y}${m}${d}-`;
+            // Scan only document numbers for this date/type; records from other days do not affect the sequence.
+            const used = transactions
+                .filter(t => typeof t.docNo === 'string' && t.docNo.startsWith(dayPrefix))
+                .map(t => Number(t.docNo.slice(dayPrefix.length)))
+                .filter(n => Number.isSafeInteger(n) && n > 0);
+            const seq = String(Math.max(0, ...used) + 1).padStart(3, '0');
+            return dayPrefix + seq;
         }
 
         function submitCheckout(e) {
