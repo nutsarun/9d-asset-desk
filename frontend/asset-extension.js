@@ -317,6 +317,9 @@ window.nineCheckout=async function(ev){
    transactions.unshift(tx);
    archiveTx=tx;
    sessionStorage.setItem('nine-transactions-session',JSON.stringify(transactions));
+   // Save complete transaction metadata in shared SharePoint Documents before archiving PDF.
+   // A history write failure must not undo an already completed asset handover.
+   try{await window.nineHistoryStore?.save(tx)}catch(err){showToast('ส่งมอบสำเร็จ แต่ยังบันทึกประวัติกลางไม่ได้: '+err.message,'error')}
   }
   checkoutCart=[];await refreshAssetData();
   showToast(done.length+' รายการบันทึกลง SharePoint'+(errors.length?' / '+errors.length+' รายการไม่สำเร็จ: '+errors.join(' | '):''),errors.length?'error':'success');
@@ -340,6 +343,7 @@ window.nineCheckin=async function(ev,groupKey){
   transactions.unshift(tx);
   archiveTx=tx;
   sessionStorage.setItem('nine-transactions-session',JSON.stringify(transactions));
+  try{await window.nineHistoryStore?.save(tx)}catch(err){showToast('รับคืนสำเร็จ แต่ยังบันทึกประวัติกลางไม่ได้: '+err.message,'error')}
  }
  await refreshAssetData();showToast('คืนสำเร็จ '+done.length+' รายการ'+(errors.length?' / ผิดพลาด: '+errors.join(' | '):''),errors.length?'error':'success');
  // PDF archived only after successful SharePoint asset write; separate failure path.
