@@ -759,9 +759,11 @@
                             <option value="CHECKIN">ใบตรวจรับคืนอุปกรณ์ (Check-In)</option>
                         </select>
                         <input type="text" id="hist-search" oninput="renderHistory()" placeholder="ค้นหาเลขที่เอกสาร, ชื่อพนักงาน..." class="px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500 w-48 sm:w-64">
+                        <button type="button" id="nine-history-migrate" onclick="window.nineHistoryStore?.migrateLocal()" class="hidden rounded-xl px-3 py-2 border border-blue-200 text-blue-700 bg-white text-xs font-semibold">ซิงค์ประวัติเดิมจากเบราว์เซอร์</button>
                     </div>
                 </div>
 
+                <p id="nine-history-persistence-note" class="hidden text-xs text-slate-600 mb-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2" role="status"></p>
                 <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
                     <table class="w-full table-fixed text-left border-collapse text-sm" aria-label="ประวัติรับมอบและส่งคืน">
                         <colgroup>
@@ -2361,10 +2363,11 @@ const loginResponse = await msalInstance.loginPopup({ scopes: ["User.Read"] });<
                  '<td class="p-3 align-middle"><div class="font-semibold text-slate-900 leading-relaxed break-words">'+safe(employee.name||'-')+'</div>'+
                    '<div class="text-xs text-slate-500 mt-1 break-words">'+safe(employee.empId||'-')+(employee.department?' · '+safe(employee.department):'')+'</div></td>'+
                  '<td class="p-3 align-middle"><div class="text-xs text-slate-500 mb-1">'+items.length+' รายการ</div>'+
-                   '<div class="space-y-1">'+assetLines+'</div>'+
-                   '<div class="text-xs text-blue-700 mt-1.5 break-words">ผู้ดำเนินการ: '+safe(officer)+'</div></td>'+
+                   '<div class="space-y-1">'+(tx.archiveOnly?'<div class="text-xs text-amber-700">กู้คืนจากไฟล์ PDF (รายละเอียดรายการยังไม่ครบ)</div>':assetLines)+'</div>'+
+                   (tx.archiveOnly?'':'<div class="text-xs text-blue-700 mt-1.5 break-words">ผู้ดำเนินการ: '+safe(officer)+'</div>')+'</td>'+
                  '<td class="p-3 align-middle"><div class="flex flex-col gap-1.5 w-full">'+
-                   '<button type="button" data-history-action="print" class="w-full inline-flex justify-center rounded-md bg-slate-900 text-white px-2 py-1.5 text-xs font-semibold">ดู / พิมพ์</button>'+pdfButton+
+                   (tx.archiveOnly?'<span class="text-xs text-amber-700 text-center">ดูเอกสารได้จาก PDF เท่านั้น</span>':'<button type="button" data-history-action="print" class="w-full inline-flex justify-center rounded-md bg-slate-900 text-white px-2 py-1.5 text-xs font-semibold">ดู / พิมพ์</button>')+
+                   (tx.archiveOnly&&hasPdf?'<a href="'+safe(tx.pdfUrl)+'" target="_blank" rel="noopener noreferrer" class="w-full inline-flex justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 px-2 py-1.5 text-xs font-semibold">เปิด PDF ใน SharePoint</a>':pdfButton)+
                  '</div></td></tr>';
             }).join('');
             root.querySelectorAll('[data-history-action]').forEach(button=>{
@@ -2662,6 +2665,7 @@ async function nineCompleteGraphLogin(auth,client,{quiet=false}={}){
  await window.nineAfterLogin();
  // The role loader may have denied this account.
  if(!currentUser)throw Error('บัญชีนี้ไม่ได้รับอนุญาตให้ใช้งานระบบ');
+ await window.nineHistoryStore?.restore();
  window.nineMaster?.buildMenu();
  document.getElementById('nav-master')?.classList.toggle('hidden',!isAdmin);
  window.nineUpgradeAfterLogin?.();
@@ -2715,6 +2719,7 @@ window.nineEndSession=()=>{
 <script src="./portal-settings.js"></script>
 <script src="./handover-forms.js"></script>
 <script src="./document-archive.js"></script>
+<script src="./transaction-history.js"></script>
 <script src="./confirm-and-settings.js"></script>
 </body>
 </html>
