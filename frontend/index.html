@@ -1795,7 +1795,7 @@ const loginResponse = await msalInstance.loginPopup({ scopes: ["User.Read"] });<
                         <div class="text-xs text-slate-500 mt-0.5">${a.specs || '-'}</div>
                     </td>
                     <td class="py-3.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">${a.serial}</td>
-                    <td class="py-3.5 px-4 whitespace-nowrap">${getStatusBadge(a.status)}</td>
+                    <td class="py-3.5 px-4">${getStatusBadge(a.status)}${a._sp?.rawFields?.RestorationDate && a.status!=='retired' && a.status!=='disposed' ? `<div class="text-[10px] text-blue-700 mt-1">คืนสถานะ: ${String(a._sp.rawFields.RestorationDate).slice(0,10).replace(/[^0-9-]/g,'')}</div>` : ''}</td>
                     <td class="py-3.5 px-4">
                         ${a.assignedTo ? `
                             <div class="text-sm font-semibold text-slate-800">${a.assignedTo.name}</div>
@@ -2625,7 +2625,9 @@ async function readGraphList(token,list) {
    _sp:{listId:list.id,itemId:item.id,kind:list.kind,rawStatus:f.Status,
     rawFields:{RetirementDate:f.RetirementDate,RetirementReason:f.RetirementReason,RetirementDocNo:f.RetirementDocNo,
       DisposalDate:f.DisposalDate,DisposalReason:f.DisposalReason,DisposalMethod:f.DisposalMethod,
-      DisposalValue:f.DisposalValue,DisposalDocNo:f.DisposalDocNo,LifecycleOperator:f.LifecycleOperator},
+      DisposalValue:f.DisposalValue,DisposalDocNo:f.DisposalDocNo,LifecycleOperator:f.LifecycleOperator,
+      RestorationDate:f.RestorationDate,RestorationReason:f.RestorationReason,RestorationStatus:f.RestorationStatus,
+      RestorationDocNo:f.RestorationDocNo,RestorationOperator:f.RestorationOperator},
     sourceListId:f.SourceListId||'',sourceItemId:f.SourceItemId||'',sourceLink:f.SourceLink||''}
   };
  });
