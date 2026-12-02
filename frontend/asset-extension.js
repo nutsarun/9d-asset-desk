@@ -288,7 +288,8 @@ async function patchAsset(a,fields){
 }
 async function checkoutItem(a,employee,date){
  const live=await currentAsset(a);
- if(live.busy||live.status==='lost'||live.status==='not available'||live.status==='repair')throw Error('อุปกรณ์ '+a.id+' ไม่พร้อมให้เบิก: '+(live.fields.Status||'')+(live.holder?' (ผู้ถือครอง: '+live.holder+')':''));
+ // Only Stock may be checked out. Never issue Retired, Disposed or legacy non-operational assets.
+ if(live.busy||live.status!=='stock')throw Error('อุปกรณ์ '+a.id+' ไม่พร้อมให้เบิก: '+(live.fields.Status||'')+(live.holder?' (ผู้ถือครอง: '+live.holder+')':''));
  const col=a._sp.kind==='computer'?'_x0e4a_UserName':'UserName0';
  await graph(path(a._sp.listId,a._sp.itemId)+'/fields','PATCH',{Status:a._sp.kind==='computer'?'In -Use':'Borrowed',[col]:employee.name,ReceivedDate:a._sp.kind==='master'?date:date+'T07:00:00Z'},true,live.item['@odata.etag']||live.fields?.['@odata.etag']);
 }
