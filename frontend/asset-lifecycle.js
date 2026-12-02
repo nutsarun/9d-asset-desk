@@ -39,10 +39,20 @@ function renderColumns(){
  const select=$('nine-life-asset');
  if(select){
   const previous=select.value;
-  select.innerHTML='<option value="">เลือกทรัพย์สินที่ต้องการปลดระวาง</option>'+live.filter(a=>a.status!=='assigned').map(a=>
+  select.innerHTML='<option value="">เลือกอุปกรณ์สถานะปลดระวาง (Retired)</option>'+resting.map(a=>
    '<option value="'+esc(a.id)+'">'+esc(a.id)+' — '+esc([a.brand,a.model].filter(Boolean).join(' '))+'</option>').join('');
   if([...select.options].some(x=>x.value===previous))select.value=previous;
  }
+ const fromInventory=$('nine-life-new-asset');
+ if(fromInventory){
+  const previous=fromInventory.value;
+  fromInventory.innerHTML='<option value="">เลือกอุปกรณ์จากคลังใช้งานเพื่อปลดระวาง</option>'+
+   live.filter(a=>a.status!=='assigned').map(a=>'<option value="'+esc(a.id)+'">'+esc(a.id)+' — '+esc([a.brand,a.model].filter(Boolean).join(' '))+'</option>').join('');
+  if([...fromInventory.options].some(x=>x.value===previous))fromInventory.value=previous;
+ }
+ const restoreBtn=$('nine-life-restore-selected'),disposeBtn=$('nine-life-dispose-selected');
+ if(restoreBtn)restoreBtn.disabled=!select?.value||!admin();
+ if(disposeBtn)disposeBtn.disabled=!select?.value||!admin();
  const tbody=$('nine-life-rows');if(!tbody)return;
  const title=$('nine-life-list-title');if(title)title.textContent=stats.find(x=>x.id===view)?.name||'คลังปลดระวาง';
  tbody.innerHTML=group.length?group.map(a=>{
@@ -203,10 +213,15 @@ function mount(){
  const sec=document.createElement('section');sec.id='tab-lifecycle';sec.className='tab-content hidden space-y-5';
  sec.innerHTML='<div><h2 class="text-2xl font-bold">คลังทรัพย์สินปลดระวางและตัดจำหน่าย</h2><p class="text-sm text-slate-500 mt-1">แยกจากคลังที่ใช้งาน · คง Asset ID และข้อมูลประวัติใน SharePoint โดยไม่ลบรายการจริง</p></div>'+
  '<div id="nine-life-stats" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>'+
- '<div class="bg-white border rounded-xl p-4 space-y-3" id="nine-life-retire-panel"><div class="font-semibold">ย้ายทรัพย์สินเข้าคลังปลดระวาง</div>'+
- '<div class="flex flex-wrap gap-2"><select id="nine-life-asset" class="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm"></select>'+
- '<button id="nine-life-open" type="button" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm">เลือกปลดระวาง</button></div>'+
- '<p class="text-xs text-slate-500">อุปกรณ์ต้องไม่มีผู้ครอบครอง หากกำลังใช้งานต้องทำ Check-In ก่อน</p></div>'+
+ '<div class="bg-white border rounded-xl p-4 space-y-3" id="nine-life-retire-panel"><div class="font-semibold">จัดการทรัพย์สินในคลังปลดระวาง (Retired)</div>'+
+ '<p class="text-xs text-slate-500">รายการด้านล่างนี้ดึงเฉพาะอุปกรณ์ที่มีสถานะ Retired ใน SharePoint Master Inventory</p>'+
+ '<div class="flex flex-wrap gap-2"><select id="nine-life-asset" class="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm" aria-label="เลือกทรัพย์สินปลดระวาง"></select>'+
+ '<button id="nine-life-restore-selected" type="button" class="bg-emerald-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm">คืนสถานะ</button>'+
+ '<button id="nine-life-dispose-selected" type="button" class="bg-rose-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm">ตัดจำหน่าย</button></div></div>'+
+ '<details class="bg-white border rounded-xl p-4 space-y-3" id="nine-life-add-panel"><summary class="cursor-pointer font-semibold text-slate-800">นำอุปกรณ์จากคลังใช้งานเข้าคลังปลดระวาง</summary>'+
+ '<p class="text-xs text-slate-500 my-3">สำหรับการปลดระวางครั้งแรก เลือกจากอุปกรณ์ที่ไม่มีผู้ถือครอง หากยังถูกเบิกอยู่ต้อง Check-In ก่อน ส่วน Lost / Not available ใช้กลุ่มรอตรวจสอบสถานะเดิม</p>'+
+ '<div class="flex flex-wrap gap-2"><select id="nine-life-new-asset" class="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm" aria-label="เลือกอุปกรณ์จากคลังใช้งาน"></select>'+
+ '<button id="nine-life-open" type="button" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm">ปลดระวางอุปกรณ์</button></div></details>'+
  '<div class="bg-white border rounded-xl overflow-hidden"><div class="p-4 border-b flex justify-between items-center"><b id="nine-life-list-title">คลังปลดระวาง</b><span class="text-xs text-slate-500">กดพิมพ์เอกสารเพื่อ Save as PDF ได้</span></div>'+
  '<div class="overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50"><tr>'+
  '<th class="p-3 text-left">Asset ID</th><th class="p-3 text-left">อุปกรณ์</th><th class="p-3 text-left">สถานะ</th><th class="p-3 text-left">มูลค่าเดิม</th><th class="p-3 text-left">วันที่ / เหตุผล</th><th class="p-3 text-left">จัดการ</th>'+
@@ -222,7 +237,13 @@ function mount(){
  '<p class="text-xs text-amber-700 bg-amber-50 p-3 rounded-lg">ระบบจะเก็บข้อมูลใน Master List แต่แยกอุปกรณ์ออกจากคลังใช้งาน รายการจะไม่ถูกลบจริง</p>'+
  '<div class="flex justify-end gap-2"><button id="nine-life-cancel" class="border rounded-lg px-4 py-2">ยกเลิก</button><button id="nine-life-confirm" class="bg-rose-700 text-white rounded-lg px-4 py-2">ยืนยันและออกเอกสาร</button></div></div></div>';
  document.querySelector('#app-shell main')?.append(sec);
- $('nine-life-open').onclick=()=>{const id=$('nine-life-asset').value;if(id)showModal('retire',id);else showToast('กรุณาเลือกทรัพย์สิน','error')};
+ $('nine-life-open').onclick=()=>{const id=$('nine-life-new-asset').value;if(id)showModal('retire',id);else showToast('กรุณาเลือกทรัพย์สินจากคลังใช้งาน','error')};
+ $('nine-life-asset').onchange=()=>{const id=$('nine-life-asset').value;
+  $('nine-life-restore-selected').disabled=!id||!admin();
+  $('nine-life-dispose-selected').disabled=!id||!admin();
+ };
+ $('nine-life-restore-selected').onclick=()=>{const id=$('nine-life-asset').value;if(id)showModal('restore',id)};
+ $('nine-life-dispose-selected').onclick=()=>{const id=$('nine-life-asset').value;if(id)showModal('dispose',id)};
  $('nine-life-close').onclick=closeModal;$('nine-life-cancel').onclick=closeModal;$('nine-life-confirm').onclick=commit;
  window.lucide?.createIcons();
  renderColumns();
