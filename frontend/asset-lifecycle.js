@@ -8,7 +8,7 @@
 const SITE='ninedistribution.sharepoint.com,13d8bc75-67a0-4dbf-b579-8b26c2dd2e9f,dedddf0b-d21b-4660-84ad-259b6ffb0ab4';
 const LIST='509b2348-ae5e-410e-b8af-eff3595e752b';
 const BASE='https://graph.microsoft.com/v1.0/sites/'+SITE+'/lists/'+LIST;
-const EXTRA=['RetirementDate','RetirementReason','RetirementDocNo','DisposalDate','DisposalReason','DisposalMethod','DisposalValue','DisposalDocNo','LifecycleOperator'];
+const EXTRA=['RetirementDate','RetirementReason','RetirementDocNo','DisposalDate','DisposalReason','DisposalMethod','DisposalValue','DisposalDocNo','LifecycleOperator','RestorationDate','RestorationReason','RestorationStatus','RestorationDocNo','RestorationOperator'];
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hasVal=a=>a?.assetValue!==null&&a?.assetValue!==undefined&&a?.assetValue!==''&&Number.isFinite(Number(a.assetValue));
@@ -56,12 +56,13 @@ function renderColumns(){
    '<td class="p-3 whitespace-nowrap">'+(hasVal(a)?'฿'+money(a.assetValue):'<span class="text-amber-700">ยังไม่ระบุ</span>')+'</td>'+
    '<td class="p-3 text-xs">'+esc(day||'—')+'<div class="text-slate-500 break-words mt-1">'+esc(reason||'')+'</div></td>'+
    '<td class="p-3"><div class="flex flex-wrap gap-2">'+
-    (view==='retired'&&admin()?'<button class="rounded-md bg-rose-700 px-2 py-1.5 text-xs text-white" data-life-dispose="'+esc(a.id)+'">ตัดจำหน่าย</button>':'')+
+    (view==='retired'&&admin()?'<button class="rounded-md bg-emerald-600 px-2 py-1.5 text-xs text-white" data-life-restore="'+esc(a.id)+'">คืนสถานะ</button><button class="rounded-md bg-rose-700 px-2 py-1.5 text-xs text-white" data-life-dispose="'+esc(a.id)+'">ตัดจำหน่าย</button>':'')+
     (view==='legacy'&&raw(a)==='not available'&&admin()?'<button class="rounded-md border border-blue-200 px-2 py-1.5 text-xs text-blue-700" data-life-retire="'+esc(a.id)+'">ตรวจสอบและปลดระวาง</button>':'')+
     (docNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print="'+esc(a.id)+'">พิมพ์เอกสาร</button>':'')+
     (view==='disposed'&&f.RetirementDocNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print-retire="'+esc(a.id)+'">ใบปลดระวางเดิม</button>':'')+
    '</div></td></tr>';
  }).join(''):'<tr><td colspan="6" class="p-8 text-center text-slate-500">ไม่มีรายการในกลุ่มนี้</td></tr>';
+ page.querySelectorAll('[data-life-restore]').forEach(b=>b.onclick=()=>showModal('restore',b.dataset.lifeRestore));
  page.querySelectorAll('[data-life-dispose]').forEach(b=>b.onclick=()=>showModal('dispose',b.dataset.lifeDispose));
  page.querySelectorAll('[data-life-retire]').forEach(b=>b.onclick=()=>showModal('retire',b.dataset.lifeRetire));
  page.querySelectorAll('[data-life-print]').forEach(b=>b.onclick=()=>printReport(b.dataset.lifePrint));
@@ -72,10 +73,11 @@ function showModal(mode,id){
  const a=assets.find(x=>x.id===id);
  if(!a)return showToast('ไม่พบ Asset ID','error');
  if(mode==='dispose'&&!retired(a))return showToast('ต้องปลดระวางก่อนจึงจะตัดจำหน่ายได้','error');
+ if(mode==='restore'&&!retired(a))return showToast('คืนสถานะได้เฉพาะ Retired ไม่รวมรายการตัดจำหน่าย','error');
  if(mode==='retire'&&(a.status==='assigned'||disposed(a)||raw(a)==='lost'))return showToast('อุปกรณ์ไม่อยู่ในสถานะที่ปลดระวางได้','error');
  selected=id;operation=mode;
  const modal=$('nine-life-modal');if(!modal)return;
- $('nine-life-modal-title').textContent=mode==='dispose'?'ตัดจำหน่ายทรัพย์สิน':'ย้ายเข้าคลังปลดระวาง';
+ $('nine-life-modal-title').textContent=mode==='restore'?'คืนสถานะจากคลังปลดระวาง':mode==='dispose'?'ตัดจำหน่ายทรัพย์สิน':'ย้ายเข้าคลังปลดระวาง';
  $('nine-life-modal-asset').textContent=a.id+' · '+a.brand+' '+a.model;
  $('nine-life-asset-value').textContent=hasVal(a)?'฿'+money(a.assetValue):'ยังไม่ระบุมูลค่า';
  const localNow=new Date();
@@ -83,7 +85,10 @@ function showModal(mode,id){
  $('nine-life-reason').value='';
  $('nine-life-method').value='ขาย';
  $('nine-life-proceeds').value='';
+ $('nine-life-restoration-status').value='Stock';
  $('nine-life-dispose-fields').classList.toggle('hidden',mode!=='dispose');
+ $('nine-life-restore-fields').classList.toggle('hidden',mode!=='restore');
+ $('nine-life-confirm').textContent=mode==='restore'?'ยืนยันคืนสถานะ':'ยืนยันและออกเอกสาร';
  modal.classList.remove('hidden');$('nine-life-reason').focus();
 }
 function closeModal(){$('nine-life-modal')?.classList.add('hidden');selected=null}
@@ -112,7 +117,7 @@ async function ensureColumns(){
 }
 function docNumber(mode,asset,date){
  // One asset per document ensures stable, audit-friendly identifiers without using shared counters.
- return (mode==='dispose'?'DP':'RV')+'-'+date.replaceAll('-','')+'-'+asset.replace(/[^a-zA-Z0-9-]/g,'');
+ return (mode==='dispose'?'DP':mode==='restore'?'RS':'RV')+'-'+date.replaceAll('-','')+'-'+asset.replace(/[^a-zA-Z0-9-]/g,'');
 }
 async function commit(){
  if(busy||!selected||!admin())return;
@@ -120,13 +125,16 @@ async function commit(){
  const date=$('nine-life-date').value,reason=$('nine-life-reason').value.trim();
  const method=$('nine-life-method').value;
  const proceedsText=$('nine-life-proceeds').value.trim();
+ const restorationStatus=$('nine-life-restoration-status').value;
+ if(mode==='restore'&&!['Stock','Repair'].includes(restorationStatus))
+  return showToast('สถานะคืนไม่ถูกต้อง','error');
  if(!a||!date||!reason)return showToast('กรุณาเลือกวันที่และระบุเหตุผล','error');
  const today=new Date();const todayLocal=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
  if(date>todayLocal)return showToast('วันที่ต้องไม่เป็นอนาคต','error');
  if(reason.length>250)return showToast('เหตุผลต้องไม่เกิน 250 อักขระ','error');
  if(mode==='dispose'&&proceedsText!==''&&(!Number.isFinite(Number(proceedsText))||Number(proceedsText)<0))return showToast('มูลค่าการจำหน่ายไม่ถูกต้อง','error');
  const docNo=docNumber(mode,a.id,date);
- const confirmText=mode==='retire'?'ย้ายเข้าคลังปลดระวาง':'ตัดจำหน่ายออกจากคลัง';
+ const confirmText=mode==='restore'?'คืนสถานะเป็น '+(restorationStatus==='Stock'?'พร้อมใช้งาน':'ส่งซ่อม'):mode==='retire'?'ย้ายเข้าคลังปลดระวาง':'ตัดจำหน่ายออกจากคลัง';
  if(!confirm('ยืนยัน'+confirmText+'\\nAsset ID: '+a.id+'\\nวันที่: '+date+'\\nมูลค่าเดิม: '+(hasVal(a)?'฿'+money(a.assetValue):'ยังไม่ระบุ')+'\\n\\nหมายเลขทรัพย์สินจะคงเดิมและเก็บประวัติไว้ใน SharePoint'))return;
  busy=true;$('nine-life-confirm').disabled=true;
  try{
@@ -138,19 +146,25 @@ async function commit(){
   if(owner||/borrow|use|assign|ยืม|ใช้งาน/.test(current))throw Error('มีผู้ถือครอง ต้องรับคืนก่อนดำเนินการ');
   if(mode==='retire'&&!['stock','repair','not available'].includes(current))throw Error('สถานะปัจจุบันไม่สามารถปลดระวางได้: '+current);
   if(mode==='dispose'&&current!=='retired')throw Error('ต้องอยู่ในคลังปลดระวางก่อน');
+  if(mode==='restore'&&current!=='retired')throw Error('คืนสถานะได้เฉพาะ Retired; สถานะปัจจุบัน '+current);
+  // Retain the original retirement fields as an audit trail; do not erase Asset ID or asset value.
   const update=mode==='retire'
    ?{Status:'Retired',RetirementDate:date,RetirementReason:reason,RetirementDocNo:docNo,LifecycleOperator:currentUser.email}
+   :mode==='restore'
+   ?{Status:restorationStatus,RestorationDate:date,RestorationReason:reason,
+     RestorationStatus:restorationStatus,RestorationDocNo:docNo,RestorationOperator:currentUser.email}
    :{Status:'Disposed',DisposalDate:date,DisposalReason:reason,DisposalMethod:method,DisposalValue:proceedsText===''?null:Number(proceedsText),DisposalDocNo:docNo,LifecycleOperator:currentUser.email};
   await req(BASE+'/items/'+a._sp.itemId+'/fields','PATCH',update,'Sites.ReadWrite.All',live['@odata.etag']);
   const verified=await req(BASE+'/items/'+a._sp.itemId+'?$expand=fields');
-  if(String(verified.fields?.Status).toLowerCase()!==(mode==='retire'?'retired':'disposed'))
+  if(String(verified.fields?.Status).toLowerCase()!==(mode==='retire'?'retired':mode==='restore'?restorationStatus.toLowerCase():'disposed'))
    throw Error('สถานะที่บันทึกอ่านกลับจาก SharePoint ไม่ตรง');
   closeModal();
   showToast('บันทึก'+confirmText+'สำเร็จ เอกสาร '+docNo,'success');
   await window.nineRefreshDashboard?.();
-  view=mode==='retire'?'retired':'disposed';
+  view=mode==='restore'?'retired':mode==='retire'?'retired':'disposed';
   renderColumns();
-  showToast('กดปุ่มพิมพ์เอกสารในคลังปลดระวาง เพื่อพิมพ์หรือ Save as PDF','info');
+  if(mode==='restore')showToast('คืนสถานะสำเร็จ อุปกรณ์กลับไปแสดงในคลัง Inventory พร้อมเก็บประวัติเดิม','success');
+  else showToast('กดปุ่มพิมพ์เอกสารในคลังปลดระวาง เพื่อพิมพ์หรือ Save as PDF','info');
  }catch(e){showToast('ไม่สามารถบันทึก: '+e.message,'error')}
  finally{busy=false;$('nine-life-confirm').disabled=false}
 }
@@ -203,6 +217,7 @@ function mount(){
  '<label class="block text-sm">เหตุผล * <textarea id="nine-life-reason" rows="3" maxlength="250" class="mt-1 block w-full border rounded-lg p-2" placeholder="ระบุสาเหตุการปลดระวางหรือตัดจำหน่าย"></textarea></label>'+
  '<div id="nine-life-dispose-fields" class="hidden space-y-3"><label class="block text-sm">วิธีตัดจำหน่าย <select id="nine-life-method" class="block w-full border rounded-lg p-2 mt-1"><option>ขาย</option><option>บริจาค</option><option>ทำลาย</option><option>อื่น ๆ</option></select></label>'+
  '<label class="block text-sm">มูลค่าที่จำหน่ายได้ (บาท) <input type="number" id="nine-life-proceeds" min="0" step="0.01" class="block w-full border rounded-lg p-2 mt-1" placeholder="0.00"></label></div>'+
+ '<div id="nine-life-restore-fields" class="hidden"><label class="block text-sm">คืนสถานะเป็น <select id="nine-life-restoration-status" class="block w-full mt-1 border rounded-lg p-2"><option value="Stock">พร้อมใช้งาน (Stock)</option><option value="Repair">ส่งซ่อม (Repair)</option></select></label><p class="text-xs text-slate-500 mt-2">เก็บประวัติปลดระวางเดิม และไม่อนุญาตคืนสถานะรายการตัดจำหน่าย</p></div>'+
  '<p class="text-xs text-amber-700 bg-amber-50 p-3 rounded-lg">ระบบจะเก็บข้อมูลใน Master List แต่แยกอุปกรณ์ออกจากคลังใช้งาน รายการจะไม่ถูกลบจริง</p>'+
  '<div class="flex justify-end gap-2"><button id="nine-life-cancel" class="border rounded-lg px-4 py-2">ยกเลิก</button><button id="nine-life-confirm" class="bg-rose-700 text-white rounded-lg px-4 py-2">ยืนยันและออกเอกสาร</button></div></div></div>';
  document.querySelector('#app-shell main')?.append(sec);
