@@ -8,7 +8,7 @@
 const SITE='ninedistribution.sharepoint.com,13d8bc75-67a0-4dbf-b579-8b26c2dd2e9f,dedddf0b-d21b-4660-84ad-259b6ffb0ab4';
 const LIST='509b2348-ae5e-410e-b8af-eff3595e752b';
 const BASE='https://graph.microsoft.com/v1.0/sites/'+SITE+'/lists/'+LIST;
-const EXTRA=['RetirementDate','RetirementReason','RetirementDocNo','DisposalDate','DisposalReason','DisposalMethod','DisposalValue','DisposalDocNo','LifecycleOperator','RestorationDate','RestorationReason','RestorationStatus','RestorationDocNo','RestorationOperator'];
+const EXTRA=['RetirementDate','RetirementReason','RetirementDocNo','DisposalDate','DisposalReason','DisposalMethod','DisposalValue','DisposalDocNo','LifecycleOperator','RestorationDate','RestorationReason','RestorationStatus','RestorationDocNo','RestorationOperator','RetirementOriginalStatus'];
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hasVal=a=>a?.assetValue!==null&&a?.assetValue!==undefined&&a?.assetValue!==''&&Number.isFinite(Number(a.assetValue));
@@ -57,7 +57,7 @@ function renderColumns(){
    '<td class="p-3 text-xs">'+esc(day||'—')+'<div class="text-slate-500 break-words mt-1">'+esc(reason||'')+'</div></td>'+
    '<td class="p-3"><div class="flex flex-wrap gap-2">'+
     (view==='retired'&&admin()?'<button class="rounded-md bg-emerald-600 px-2 py-1.5 text-xs text-white" data-life-restore="'+esc(a.id)+'">คืนสถานะ</button><button class="rounded-md bg-rose-700 px-2 py-1.5 text-xs text-white" data-life-dispose="'+esc(a.id)+'">ตัดจำหน่าย</button>':'')+
-    (view==='legacy'&&raw(a)==='not available'&&admin()?'<button class="rounded-md border border-blue-200 px-2 py-1.5 text-xs text-blue-700" data-life-retire="'+esc(a.id)+'">ตรวจสอบและปลดระวาง</button>':'')+
+    (view==='legacy'&&['not available','lost'].includes(raw(a))&&admin()?'<button class="rounded-md border border-blue-200 px-2 py-1.5 text-xs text-blue-700" data-life-retire="'+esc(a.id)+'">ตรวจสอบและปลดระวาง</button>':'')+
     (docNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print="'+esc(a.id)+'">พิมพ์เอกสาร</button>':'')+
     (view==='disposed'&&f.RetirementDocNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print-retire="'+esc(a.id)+'">ใบปลดระวางเดิม</button>':'')+
    '</div></td></tr>';
@@ -74,7 +74,7 @@ function showModal(mode,id){
  if(!a)return showToast('ไม่พบ Asset ID','error');
  if(mode==='dispose'&&!retired(a))return showToast('ต้องปลดระวางก่อนจึงจะตัดจำหน่ายได้','error');
  if(mode==='restore'&&!retired(a))return showToast('คืนสถานะได้เฉพาะ Retired ไม่รวมรายการตัดจำหน่าย','error');
- if(mode==='retire'&&(a.status==='assigned'||disposed(a)||raw(a)==='lost'))return showToast('อุปกรณ์ไม่อยู่ในสถานะที่ปลดระวางได้','error');
+ if(mode==='retire'&&(a.status==='assigned'||disposed(a)))return showToast('อุปกรณ์ไม่อยู่ในสถานะที่ปลดระวางได้','error');
  selected=id;operation=mode;
  const modal=$('nine-life-modal');if(!modal)return;
  $('nine-life-modal-title').textContent=mode==='restore'?'คืนสถานะจากคลังปลดระวาง':mode==='dispose'?'ตัดจำหน่ายทรัพย์สิน':'ย้ายเข้าคลังปลดระวาง';
@@ -82,7 +82,7 @@ function showModal(mode,id){
  $('nine-life-asset-value').textContent=hasVal(a)?'฿'+money(a.assetValue):'ยังไม่ระบุมูลค่า';
  const localNow=new Date();
  $('nine-life-date').value=[localNow.getFullYear(),String(localNow.getMonth()+1).padStart(2,'0'),String(localNow.getDate()).padStart(2,'0')].join('-');
- $('nine-life-reason').value='';
+ $('nine-life-reason').value=mode==='retire'&&raw(a)==='lost'?'อุปกรณ์สูญหาย — ':'';
  $('nine-life-method').value='ขาย';
  $('nine-life-proceeds').value='';
  $('nine-life-restoration-status').value='Stock';
@@ -144,12 +144,12 @@ async function commit(){
   const owner=String(f.UserName0||'').trim();
   if(f.AssetID!==a.id||f.Title!==a.id)throw Error('Asset ID ใน SharePoint ไม่ตรง กรุณารีเฟรชข้อมูล');
   if(owner||/borrow|use|assign|ยืม|ใช้งาน/.test(current))throw Error('มีผู้ถือครอง ต้องรับคืนก่อนดำเนินการ');
-  if(mode==='retire'&&!['stock','repair','not available'].includes(current))throw Error('สถานะปัจจุบันไม่สามารถปลดระวางได้: '+current);
+  if(mode==='retire'&&!['stock','repair','not available','lost'].includes(current))throw Error('สถานะปัจจุบันไม่สามารถปลดระวางได้: '+current);
   if(mode==='dispose'&&current!=='retired')throw Error('ต้องอยู่ในคลังปลดระวางก่อน');
   if(mode==='restore'&&current!=='retired')throw Error('คืนสถานะได้เฉพาะ Retired; สถานะปัจจุบัน '+current);
   // Retain the original retirement fields as an audit trail; do not erase Asset ID or asset value.
   const update=mode==='retire'
-   ?{Status:'Retired',RetirementDate:date,RetirementReason:reason,RetirementDocNo:docNo,LifecycleOperator:currentUser.email}
+   ?{Status:'Retired',RetirementDate:date,RetirementReason:reason,RetirementDocNo:docNo,RetirementOriginalStatus:f.Status||'',LifecycleOperator:currentUser.email}
    :mode==='restore'
    ?{Status:restorationStatus,RestorationDate:date,RestorationReason:reason,
      RestorationStatus:restorationStatus,RestorationDocNo:docNo,RestorationOperator:currentUser.email}
@@ -182,6 +182,7 @@ function printReport(id,mode){
  '<table><thead><tr><th>Asset ID</th><th>ประเภท / ยี่ห้อ / รุ่น</th><th>Serial Number</th><th>มูลค่าทรัพย์สิน (บาท)</th></tr></thead><tbody><tr>'+
  '<td>'+esc(a.id)+'</td><td>'+esc(a.assetType||a.category)+' · '+esc(a.brand)+' '+esc(a.model)+'</td><td>'+esc(a.serial||'-')+'</td>'+
  '<td>'+(hasVal(a)?money(a.assetValue):'ยังไม่ระบุ')+'</td></tr></tbody></table>'+
+ '<div class="line"><b>สถานะก่อนปลดระวาง:</b> '+esc(f.RetirementOriginalStatus||'ไม่ระบุ')+'</div>'+
  '<div class="line"><b>เหตุผล:</b> '+esc(reason||'-')+'</div>'+
  (isDisposed?'<div class="line"><b>วิธีตัดจำหน่าย:</b> '+esc(f.DisposalMethod||'-')+'</div><div class="line"><b>มูลค่าที่จำหน่ายได้:</b> ฿'+(f.DisposalValue===null||f.DisposalValue===undefined||f.DisposalValue===''?'ยังไม่ระบุ':money(f.DisposalValue))+'</div>':'')+
  '<div class="line"><b>ผู้ดำเนินการ:</b> '+esc(f.LifecycleOperator||'-')+'</div>'+
