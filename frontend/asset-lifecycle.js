@@ -39,7 +39,7 @@ function renderColumns(){
  const select=$('nine-life-asset');
  if(select){
   const previous=select.value;
-  select.innerHTML='<option value="">เลือกทรัพย์สินที่ต้องการปลดระวาง</option>'+live.filter(a=>a.status!=='assigned'&&a.status!=='repair' || a.status==='repair').map(a=>
+  select.innerHTML='<option value="">เลือกทรัพย์สินที่ต้องการปลดระวาง</option>'+live.filter(a=>a.status!=='assigned').map(a=>
    '<option value="'+esc(a.id)+'">'+esc(a.id)+' — '+esc([a.brand,a.model].filter(Boolean).join(' '))+'</option>').join('');
   if([...select.options].some(x=>x.value===previous))select.value=previous;
  }
@@ -59,11 +59,13 @@ function renderColumns(){
     (view==='retired'&&admin()?'<button class="rounded-md bg-rose-700 px-2 py-1.5 text-xs text-white" data-life-dispose="'+esc(a.id)+'">ตัดจำหน่าย</button>':'')+
     (view==='legacy'&&raw(a)==='not available'&&admin()?'<button class="rounded-md border border-blue-200 px-2 py-1.5 text-xs text-blue-700" data-life-retire="'+esc(a.id)+'">ตรวจสอบและปลดระวาง</button>':'')+
     (docNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print="'+esc(a.id)+'">พิมพ์เอกสาร</button>':'')+
+    (view==='disposed'&&f.RetirementDocNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print-retire="'+esc(a.id)+'">ใบปลดระวางเดิม</button>':'')+
    '</div></td></tr>';
  }).join(''):'<tr><td colspan="6" class="p-8 text-center text-slate-500">ไม่มีรายการในกลุ่มนี้</td></tr>';
  page.querySelectorAll('[data-life-dispose]').forEach(b=>b.onclick=()=>showModal('dispose',b.dataset.lifeDispose));
  page.querySelectorAll('[data-life-retire]').forEach(b=>b.onclick=()=>showModal('retire',b.dataset.lifeRetire));
  page.querySelectorAll('[data-life-print]').forEach(b=>b.onclick=()=>printReport(b.dataset.lifePrint));
+ page.querySelectorAll('[data-life-print-retire]').forEach(b=>b.onclick=()=>printReport(b.dataset.lifePrintRetire,'retire'));
 }
 function showModal(mode,id){
  if(!admin())return showToast('ต้องใช้สิทธิ์ Super Admin','error');
@@ -76,7 +78,8 @@ function showModal(mode,id){
  $('nine-life-modal-title').textContent=mode==='dispose'?'ตัดจำหน่ายทรัพย์สิน':'ย้ายเข้าคลังปลดระวาง';
  $('nine-life-modal-asset').textContent=a.id+' · '+a.brand+' '+a.model;
  $('nine-life-asset-value').textContent=hasVal(a)?'฿'+money(a.assetValue):'ยังไม่ระบุมูลค่า';
- $('nine-life-date').value=new Date().toLocaleDateString('en-CA');
+ const localNow=new Date();
+ $('nine-life-date').value=[localNow.getFullYear(),String(localNow.getMonth()+1).padStart(2,'0'),String(localNow.getDate()).padStart(2,'0')].join('-');
  $('nine-life-reason').value='';
  $('nine-life-method').value='ขาย';
  $('nine-life-proceeds').value='';
@@ -118,7 +121,8 @@ async function commit(){
  const method=$('nine-life-method').value;
  const proceedsText=$('nine-life-proceeds').value.trim();
  if(!a||!date||!reason)return showToast('กรุณาเลือกวันที่และระบุเหตุผล','error');
- if(date>new Date().toLocaleDateString('en-CA'))return showToast('วันที่ต้องไม่เป็นอนาคต','error');
+ const today=new Date();const todayLocal=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ if(date>todayLocal)return showToast('วันที่ต้องไม่เป็นอนาคต','error');
  if(reason.length>250)return showToast('เหตุผลต้องไม่เกิน 250 อักขระ','error');
  if(mode==='dispose'&&proceedsText!==''&&(!Number.isFinite(Number(proceedsText))||Number(proceedsText)<0))return showToast('มูลค่าการจำหน่ายไม่ถูกต้อง','error');
  const docNo=docNumber(mode,a.id,date);
@@ -136,7 +140,7 @@ async function commit(){
   if(mode==='dispose'&&current!=='retired')throw Error('ต้องอยู่ในคลังปลดระวางก่อน');
   const update=mode==='retire'
    ?{Status:'Retired',RetirementDate:date,RetirementReason:reason,RetirementDocNo:docNo,LifecycleOperator:currentUser.email}
-   :{Status:'Disposed',DisposalDate:date,DisposalReason:reason,DisposalMethod:method,DisposalValue:proceedsText||'0',DisposalDocNo:docNo,LifecycleOperator:currentUser.email};
+   :{Status:'Disposed',DisposalDate:date,DisposalReason:reason,DisposalMethod:method,DisposalValue:proceedsText===''?null:Number(proceedsText),DisposalDocNo:docNo,LifecycleOperator:currentUser.email};
   await req(BASE+'/items/'+a._sp.itemId+'/fields','PATCH',update,'Sites.ReadWrite.All',live['@odata.etag']);
   const verified=await req(BASE+'/items/'+a._sp.itemId+'?$expand=fields');
   if(String(verified.fields?.Status).toLowerCase()!==(mode==='retire'?'retired':'disposed'))
@@ -146,13 +150,13 @@ async function commit(){
   await window.nineRefreshDashboard?.();
   view=mode==='retire'?'retired':'disposed';
   renderColumns();
-  printReport(a.id);
+  showToast('กดปุ่มพิมพ์เอกสารในคลังปลดระวาง เพื่อพิมพ์หรือ Save as PDF','info');
  }catch(e){showToast('ไม่สามารถบันทึก: '+e.message,'error')}
  finally{busy=false;$('nine-life-confirm').disabled=false}
 }
-function printReport(id){
+function printReport(id,mode){
  const a=assets.find(x=>x.id===id);if(!a)return;
- const f=a._sp?.rawFields||{},isDisposed=disposed(a);
+ const f=a._sp?.rawFields||{},isDisposed=mode==='retire'?false:disposed(a);
  const date=isDisposed?f.DisposalDate:f.RetirementDate;
  const reason=isDisposed?f.DisposalReason:f.RetirementReason;
  const doc=isDisposed?f.DisposalDocNo:f.RetirementDocNo;
@@ -165,7 +169,7 @@ function printReport(id){
  '<td>'+esc(a.id)+'</td><td>'+esc(a.assetType||a.category)+' · '+esc(a.brand)+' '+esc(a.model)+'</td><td>'+esc(a.serial||'-')+'</td>'+
  '<td>'+(hasVal(a)?money(a.assetValue):'ยังไม่ระบุ')+'</td></tr></tbody></table>'+
  '<div class="line"><b>เหตุผล:</b> '+esc(reason||'-')+'</div>'+
- (isDisposed?'<div class="line"><b>วิธีตัดจำหน่าย:</b> '+esc(f.DisposalMethod||'-')+'</div><div class="line"><b>มูลค่าที่จำหน่ายได้:</b> ฿'+money(f.DisposalValue||0)+'</div>':'')+
+ (isDisposed?'<div class="line"><b>วิธีตัดจำหน่าย:</b> '+esc(f.DisposalMethod||'-')+'</div><div class="line"><b>มูลค่าที่จำหน่ายได้:</b> ฿'+(f.DisposalValue===null||f.DisposalValue===undefined||f.DisposalValue===''?'ยังไม่ระบุ':money(f.DisposalValue))+'</div>':'')+
  '<div class="line"><b>ผู้ดำเนินการ:</b> '+esc(f.LifecycleOperator||'-')+'</div>'+
  '<div class="sign"><div class="sig">........................................<br>ผู้ดำเนินการ / วันที่</div><div class="sig">........................................<br>ผู้อนุมัติ / วันที่</div></div>'+
  '<div class="foot">เอกสารออกโดยระบบ 9D IT Asset Pro · ข้อมูลอ้างอิงจาก SharePoint Master Inventory</div>'+
