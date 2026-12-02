@@ -62,6 +62,7 @@ function renderColumns(){
   const docNo=view==='disposed'?f.DisposalDocNo:f.RetirementDocNo;
   return '<tr class="border-t hover:bg-slate-50"><td class="p-3 text-center">'+(view==='retired'&&admin()?'<input type="checkbox" data-life-check="'+esc(a.id)+'" class="nine-life-row-select" aria-label="เลือกตัดจำหน่าย '+esc(a.id)+'">':'')+'</td><td class="p-3 font-semibold font-mono break-all">'+esc(a.id)+'</td>'+
    '<td class="p-3 break-words">'+esc(a.brand)+' '+esc(a.model)+'</td>'+
+   '<td class="p-3 font-mono text-xs break-all">'+esc(a.serial||'—')+'</td>'+
    '<td class="p-3">'+esc(a._sp?.rawStatus||'')+'</td>'+
    '<td class="p-3 whitespace-nowrap">'+(hasVal(a)?'฿'+money(a.assetValue):'<span class="text-amber-700">ยังไม่ระบุ</span>')+'</td>'+
    '<td class="p-3 text-xs">'+esc(day||'—')+'<div class="text-slate-500 break-words mt-1">'+esc(reason||'')+'</div></td>'+
@@ -71,7 +72,7 @@ function renderColumns(){
     (docNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print="'+esc(a.id)+'">พิมพ์เอกสาร</button>':'')+
     (view==='disposed'&&f.RetirementDocNo?'<button class="rounded-md border px-2 py-1.5 text-xs" data-life-print-retire="'+esc(a.id)+'">ใบปลดระวางเดิม</button>':'')+
    '</div></td></tr>';
- }).join(''):'<tr><td colspan="7" class="p-8 text-center text-slate-500">ไม่มีรายการในกลุ่มนี้</td></tr>';
+ }).join(''):'<tr><td colspan="8" class="p-8 text-center text-slate-500">ไม่มีรายการในกลุ่มนี้</td></tr>';
  page.querySelectorAll('.nine-life-row-select').forEach(b=>b.onchange=refreshBulkSelection);
  const selectAll=$('nine-life-select-all');
  if(selectAll){selectAll.checked=false;selectAll.disabled=view!=='retired'||!admin();selectAll.onchange=()=>{
@@ -321,7 +322,7 @@ function mount(){
  '<button id="nine-life-open" type="button" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm">ปลดระวางอุปกรณ์</button></div></details>'+
  '<div class="bg-white border rounded-xl overflow-hidden"><div class="p-4 border-b flex flex-wrap justify-between items-center gap-2"><b id="nine-life-list-title">คลังปลดระวาง</b><div class="flex items-center gap-2 flex-wrap"><button type="button" id="nine-life-bulk-dispose" disabled class="bg-rose-700 disabled:opacity-40 text-white rounded-lg px-3 py-2 text-xs">ตัดจำหน่ายที่เลือก (0)</button><button type="button" id="nine-life-batch-print" class="hidden border rounded-lg px-3 py-2 text-xs text-blue-700">พิมพ์ใบตัดจำหน่ายชุดล่าสุด</button><span class="text-xs text-slate-500">เลือกหลายรายการได้</span></div></div>'+
  '<div class="overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50"><tr>'+
- '<th class="p-3 text-center"><input type="checkbox" id="nine-life-select-all" aria-label="เลือกทั้งหมด"></th><th class="p-3 text-left">Asset ID</th><th class="p-3 text-left">อุปกรณ์</th><th class="p-3 text-left">สถานะ</th><th class="p-3 text-left">มูลค่าเดิม</th><th class="p-3 text-left">วันที่ / เหตุผล</th><th class="p-3 text-left">จัดการ</th>'+
+ '<th class="p-3 text-center"><input type="checkbox" id="nine-life-select-all" aria-label="เลือกทั้งหมด"></th><th class="p-3 text-left">Asset ID</th><th class="p-3 text-left">อุปกรณ์</th><th class="p-3 text-left">S/N</th><th class="p-3 text-left">สถานะ</th><th class="p-3 text-left">มูลค่าเดิม</th><th class="p-3 text-left">วันที่ / เหตุผล</th><th class="p-3 text-left">จัดการ</th>'+
  '</tr></thead><tbody id="nine-life-rows"></tbody></table></div></div>'+
  '<div id="nine-life-modal" class="fixed inset-0 z-[90] bg-slate-950/60 hidden overflow-y-auto p-3"><div class="bg-white rounded-xl shadow-xl max-w-lg mx-auto my-10 p-5 space-y-4">'+
  '<div class="flex items-center justify-between"><h3 id="nine-life-modal-title" class="font-bold text-lg"></h3><button type="button" id="nine-life-close" class="text-slate-500 text-xl" aria-label="ปิด">×</button></div>'+
