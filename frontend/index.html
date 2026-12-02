@@ -587,7 +587,7 @@
                             <option value="available">พร้อมใช้งาน (Available)</option>
                             <option value="assigned">ถูกยืมใช้งาน (Assigned)</option>
                             <option value="repair">ส่งซ่อม (In Repair)</option>
-                            <option value="retired">ปลดระวาง (Retired)</option>
+                            <option value="retired">ปลดระวาง / รอตรวจสอบ (Retired)</option>
                         </select>
                     </div>
                 </div>
@@ -1591,7 +1591,8 @@ const loginResponse = await msalInstance.loginPopup({ scopes: ["User.Read"] });<
                 available: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>พร้อมใช้งาน</span>',
                 assigned: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>ถูกยืมใช้งาน</span>',
                 repair: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>ส่งซ่อม</span>',
-                retired: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>ปลดระวาง</span>'
+                retired: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>ปลดระวาง</span>',
+                disposed: '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">ตัดจำหน่าย</span>'
             };
             return map[status] || status;
         }
@@ -1766,7 +1767,9 @@ const loginResponse = await msalInstance.loginPopup({ scopes: ["User.Read"] });<
 
             const filtered = assets.filter(a => {
                 const matchCat = catFilter === 'ALL' || a.category === catFilter;
-                const matchStatus = statusFilter === 'ALL' || a.status === statusFilter;
+                // Retired, disposed and legacy non-operational stock have a dedicated warehouse view.
+                const isArchived = a.status === 'retired' || a.status === 'disposed';
+                const matchStatus = !isArchived && (statusFilter === 'ALL' || a.status === statusFilter);
                 const holderName = a.assignedTo ? `${a.assignedTo.name} ${a.assignedTo.empId} ${a.assignedTo.department}` : '';
                 const haystack = `${a.id} ${a.brand} ${a.model} ${a.serial} ${a.specs} ${holderName}`.toLowerCase();
                 return matchCat && matchStatus && haystack.includes(search);
@@ -2617,9 +2620,13 @@ async function readGraphList(token,list) {
    company:(/after|a9/i.test(String(f.Company||f.Owner||''))?'After Nine Co.,ltd':'Nine distribution co.,ltd'),hostname:(list.kind==='master'?(f.AssetID||f.Title):f.HostName)||'',assetType:String(f.ItemType||''),
    assetValue:(f.AssetValue===null||f.AssetValue===undefined||f.AssetValue==='')?null:Number(f.AssetValue),
    brand:f.Vendor||'',model:f.Model||'',serial:f.Assetorserialnumber||f.AssetorserialNumber||'',specs:String(f.ItemType||'')+' | SharePoint ID '+item.id,
-   purchaseDate:'',status:borrowed?'assigned':(/repair|ซ่อม/.test(status)?'repair':(/lost|not available|retired|จำหน่าย|สูญหาย/.test(status)?'retired':'available')),
+   purchaseDate:'',status:/^disposed$/.test(status)?'disposed':/^retired$/.test(status)?'retired':borrowed?'assigned':(/repair|ซ่อม/.test(status)?'repair':(/lost|not available|จำหน่าย|สูญหาย/.test(status)?'retired':'available')),
    assignedTo:borrowed?{empId:'SP-'+item.id,name:owner||'ผู้ยืม (ข้อมูล SharePoint)',department:'',position:'',contact:'',assignedDate:f.ReceivedDate?String(f.ReceivedDate).slice(0,10):'',dueDate:''}:null,
-   _sp:{listId:list.id,itemId:item.id,kind:list.kind,rawStatus:f.Status,sourceListId:f.SourceListId||'',sourceItemId:f.SourceItemId||'',sourceLink:f.SourceLink||''}
+   _sp:{listId:list.id,itemId:item.id,kind:list.kind,rawStatus:f.Status,
+    rawFields:{RetirementDate:f.RetirementDate,RetirementReason:f.RetirementReason,RetirementDocNo:f.RetirementDocNo,
+      DisposalDate:f.DisposalDate,DisposalReason:f.DisposalReason,DisposalMethod:f.DisposalMethod,
+      DisposalValue:f.DisposalValue,DisposalDocNo:f.DisposalDocNo,LifecycleOperator:f.LifecycleOperator},
+    sourceListId:f.SourceListId||'',sourceItemId:f.SourceItemId||'',sourceLink:f.SourceLink||''}
   };
  });
 }
@@ -2726,6 +2733,7 @@ window.nineEndSession=()=>{
 <script src="./handover-forms.js"></script>
 <script src="./document-archive.js"></script>
 <script src="./transaction-history.js"></script>
+<script src="./asset-lifecycle.js"></script>
 <script src="./confirm-and-settings.js"></script>
 </body>
 </html>
