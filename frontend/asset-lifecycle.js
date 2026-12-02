@@ -196,6 +196,82 @@ async function commit(){
  }catch(e){showToast('ไม่สามารถบันทึก: '+e.message,'error')}
  finally{busy=false;$('nine-life-confirm').disabled=false}
 }
+
+let lastBatchDisposed=[];
+async function commitBatchDisposal(){
+ if(busy||!admin()||batchIds.length<2)return;
+ const ids=[...new Set(batchIds)];
+ const date=$('nine-life-date').value,reason=$('nine-life-reason').value.trim(),method=$('nine-life-method').value;
+ const proceedsInput=$('nine-life-proceeds').value.trim();
+ if(!date||!reason||reason.length>250)return showToast('กรุณาระบุวันที่และเหตุผลไม่เกิน 250 อักขระ','error');
+ if(proceedsInput!==''&&(!Number.isFinite(Number(proceedsInput))||Number(proceedsInput)<0))
+  return showToast('มูลค่าจำหน่ายได้ต่อเครื่องต้องเป็นตัวเลขไม่ติดลบ','error');
+ const today=new Date(),local=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ if(date>local)return showToast('วันที่ตัดจำหน่ายต้องไม่เป็นอนาคต','error');
+ if(!confirm('ยืนยันตัดจำหน่าย '+ids.length+' อุปกรณ์?\n\n'+ids.join('\n')+
+   '\n\nวันที่: '+date+'\nวิธี: '+method+'\nเหตุผล: '+reason+
+   '\n\nระบบจะเปลี่ยนสถานะ Retired → Disposed รายเครื่อง โดยเก็บประวัติและ Asset ID เดิมไว้'))return;
+ busy=true;$('nine-life-confirm').disabled=true;
+ let completed=[],failures=[];
+ try{
+  await ensureColumns();
+  // Precheck all rows before beginning the batch: no owner, exact Asset ID and Retired status.
+  const targets=[];
+  for(const id of ids){
+   const a=assets.find(x=>x.id===id);
+   if(!a?._sp?.itemId)throw Error('ไม่พบ Asset ID ใน Master: '+id);
+   const live=await req(BASE+'/items/'+a._sp.itemId+'?$expand=fields');
+   const fields=live.fields||{},state=String(fields.Status||'').trim().toLowerCase();
+   if(String(fields.AssetID||fields.Title)!==id||state!=='retired'||String(fields.UserName0||'').trim())
+    throw Error('รายการ '+id+' ไม่ใช่ Retired ที่ไม่มีผู้ถือครอง กรุณารีเฟรชและตรวจสอบ');
+   targets.push({id,itemId:a._sp.itemId,etag:live['@odata.etag']});
+  }
+  for(const t of targets){
+   const doc=docNumber('dispose',t.id,date);
+   try{
+    const patch={Status:'Disposed',DisposalDate:date,DisposalReason:reason,DisposalMethod:method,
+     DisposalValue:proceedsInput===''?null:Number(proceedsInput),DisposalDocNo:doc,LifecycleOperator:currentUser.email};
+    await req(BASE+'/items/'+t.itemId+'/fields','PATCH',patch,'Sites.ReadWrite.All',t.etag);
+    const verified=await req(BASE+'/items/'+t.itemId+'?$expand=fields');
+    if(String(verified.fields?.Status).toLowerCase()!=='disposed')throw Error('ตรวจสอบสถานะหลังบันทึกไม่สำเร็จ');
+    completed.push(t.id);
+   }catch(err){failures.push(t.id+': '+err.message)}
+  }
+  closeModal();
+  lastBatchDisposed=completed.slice();
+  if(completed.length){
+   const excel=await window.nineDisposalExcel?.sync({interactive:false});
+   if(excel&&!excel.ok)showToast('ตัดจำหน่ายสำเร็จ แต่ Excel ยังไม่ซิงค์ กรุณากดปุ่มซิงค์ Excel','error');
+  }
+  await window.nineRefreshDashboard?.();
+  view='disposed';renderColumns();
+  const print=$('nine-life-batch-print');
+  if(print){print.classList.toggle('hidden',!completed.length);print.textContent='พิมพ์ใบตัดจำหน่ายชุดล่าสุด ('+completed.length+')'}
+  const note=completed.length+' รายการสำเร็จ'+(failures.length?' · ไม่สำเร็จ '+failures.length+' รายการ: '+failures.join('; '):'');
+  showToast(note,failures.length?'error':'success');
+ }catch(err){showToast('ยกเลิกการตัดจำหน่ายชุด: '+err.message,'error')}
+ finally{busy=false;$('nine-life-confirm').disabled=false;refreshBulkSelection()}
+}
+function printLatestBatch(){
+ if(!lastBatchDisposed.length)return showToast('ยังไม่มีรายการตัดจำหน่ายเป็นชุดในรอบการใช้งานนี้','error');
+ const rows=lastBatchDisposed.map(id=>assets.find(a=>a.id===id)).filter(Boolean).filter(a=>String(a._sp?.rawStatus).toLowerCase()==='disposed');
+ if(!rows.length)return showToast('กรุณารีเฟรชทะเบียนก่อนพิมพ์เอกสาร','error');
+ const date=rows[0]._sp?.rawFields?.DisposalDate||'',id='DPB-'+String(date).replace(/-/g,'')+'-'+rows.length;
+ const fmt=x=>esc(String(x??'')),total=rows.filter(hasVal).reduce((sum,a)=>sum+Number(a.assetValue),0);
+ const html='<!doctype html><html lang="th"><head><meta charset="utf-8"><title>'+fmt(id)+'</title><style>'+
+ '@page{size:A4;margin:14mm}body{font:13px Sarabun,Arial,sans-serif;color:#0f172a}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:20px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}.sign{margin-top:65px;display:flex;justify-content:space-between;text-align:center}.sign div{width:44%}footer{margin-top:32px;color:#64748b;font-size:11px}</style></head><body>'+
+ '<h1>ใบสรุปตัดจำหน่ายทรัพย์สิน (หลายรายการ)</h1><p>Nine Distribution / After Nine · วันที่ '+fmt(date)+' · '+rows.length+' รายการ</p>'+
+ '<table><thead><tr><th>Asset ID</th><th>อุปกรณ์ / รุ่น</th><th>Serial</th><th>มูลค่าเดิม (บาท)</th><th>เลขที่เอกสาร</th></tr></thead><tbody>'+
+ rows.map(a=>'<tr><td>'+fmt(a.id)+'</td><td>'+fmt(a.brand)+' '+fmt(a.model)+'</td><td>'+fmt(a.serial)+'</td>'+
+ '<td>'+(hasVal(a)?money(a.assetValue):'ยังไม่ระบุ')+'</td><td>'+fmt(a._sp?.rawFields?.DisposalDocNo)+'</td></tr>').join('')+
+ '</tbody></table><p><b>มูลค่ารวมของรายการที่ระบุมูลค่า:</b> ฿'+money(total)+'</p>'+
+ '<p>เหตุผลการตัดจำหน่าย: '+fmt(rows[0]._sp?.rawFields?.DisposalReason)+'</p>'+
+ '<div class="sign"><div>..................................................<br>ผู้ดำเนินการ / วันที่</div><div>..................................................<br>ผู้อนุมัติ / วันที่</div></div>'+
+ '<footer>เอกสารออกโดยระบบ 9D IT Asset Pro · อ้างอิง SharePoint Master Inventory · รายงานชุดนี้เป็นเอกสารสรุป</footer></body></html>';
+ const win=window.open('','_blank');
+ if(!win)return showToast('กรุณาอนุญาต Pop-up เพื่อพิมพ์เอกสาร','error');
+ win.document.write(html);win.document.close();win.focus();win.addEventListener('load',()=>win.print(),{once:true});
+}
 function printReport(id,mode){
  const a=assets.find(x=>x.id===id);if(!a)return;
  const f=a._sp?.rawFields||{},isDisposed=mode==='retire'?false:disposed(a);
@@ -243,7 +319,7 @@ function mount(){
  '<p class="text-xs text-slate-500 my-3">สำหรับการปลดระวางครั้งแรก เลือกจากอุปกรณ์ที่ไม่มีผู้ถือครอง หากยังถูกเบิกอยู่ต้อง Check-In ก่อน ส่วน Lost / Not available ใช้กลุ่มรอตรวจสอบสถานะเดิม</p>'+
  '<div class="flex flex-wrap gap-2"><select id="nine-life-new-asset" class="flex-1 min-w-0 border rounded-lg px-3 py-2 text-sm" aria-label="เลือกอุปกรณ์จากคลังใช้งาน"></select>'+
  '<button id="nine-life-open" type="button" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm">ปลดระวางอุปกรณ์</button></div></details>'+
- '<div class="bg-white border rounded-xl overflow-hidden"><div class="p-4 border-b flex flex-wrap justify-between items-center gap-2"><b id="nine-life-list-title">คลังปลดระวาง</b><div class="flex items-center gap-2 flex-wrap"><button type="button" id="nine-life-bulk-dispose" disabled class="bg-rose-700 disabled:opacity-40 text-white rounded-lg px-3 py-2 text-xs">ตัดจำหน่ายที่เลือก (0)</button><span class="text-xs text-slate-500">เลือกหลายรายการได้</span></div></div>'+
+ '<div class="bg-white border rounded-xl overflow-hidden"><div class="p-4 border-b flex flex-wrap justify-between items-center gap-2"><b id="nine-life-list-title">คลังปลดระวาง</b><div class="flex items-center gap-2 flex-wrap"><button type="button" id="nine-life-bulk-dispose" disabled class="bg-rose-700 disabled:opacity-40 text-white rounded-lg px-3 py-2 text-xs">ตัดจำหน่ายที่เลือก (0)</button><button type="button" id="nine-life-batch-print" class="hidden border rounded-lg px-3 py-2 text-xs text-blue-700">พิมพ์ใบตัดจำหน่ายชุดล่าสุด</button><span class="text-xs text-slate-500">เลือกหลายรายการได้</span></div></div>'+
  '<div class="overflow-x-auto"><table class="w-full min-w-[800px] text-sm"><thead class="bg-slate-50"><tr>'+
  '<th class="p-3 text-center"><input type="checkbox" id="nine-life-select-all" aria-label="เลือกทั้งหมด"></th><th class="p-3 text-left">Asset ID</th><th class="p-3 text-left">อุปกรณ์</th><th class="p-3 text-left">สถานะ</th><th class="p-3 text-left">มูลค่าเดิม</th><th class="p-3 text-left">วันที่ / เหตุผล</th><th class="p-3 text-left">จัดการ</th>'+
  '</tr></thead><tbody id="nine-life-rows"></tbody></table></div></div>'+
@@ -266,6 +342,7 @@ function mount(){
  $('nine-life-restore-selected').onclick=()=>{const id=$('nine-life-asset').value;if(id)showModal('restore',id)};
  $('nine-life-dispose-selected').onclick=()=>{const id=$('nine-life-asset').value;if(id)showModal('dispose',id)};
  $('nine-life-bulk-dispose').onclick=startBatchDisposal;
+ $('nine-life-batch-print').onclick=printLatestBatch;
  window.nineDisposalExcel?.mount();
  $('nine-life-close').onclick=closeModal;$('nine-life-cancel').onclick=closeModal;$('nine-life-confirm').onclick=commit;
  window.lucide?.createIcons();
