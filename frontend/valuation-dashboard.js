@@ -51,8 +51,8 @@ function draw(){
  const master=NINE_GRAPH.lists.length===1 && NINE_GRAPH.lists[0].kind==="master";
  const groups=[
   {id:"all",name:"มูลค่าทรัพย์สินรวม",hint:"ทุกสถานะ รวมที่เบิกใช้งานและส่งซ่อม",items:assets,color:"slate"},
-  {id:"active",name:"มูลค่าทรัพย์สินที่ยังไม่ปลดระวาง",hint:"รวมอุปกรณ์ในคลัง ที่พนักงานใช้งาน และส่งซ่อม",items:assets.filter(a=>a.status!=="retired"),color:"emerald"},
-  {id:"retired",name:"มูลค่าปลดระวาง",hint:"รวม Retired, Not available และ Lost ตามการจัดสถานะปัจจุบัน",items:assets.filter(a=>a.status==="retired"),color:"amber"}
+  {id:"active",name:"มูลค่าทรัพย์สินที่ยังไม่ปลดระวาง",hint:"รวมอุปกรณ์ในคลัง ที่พนักงานใช้งาน และส่งซ่อม",items:assets.filter(a=>a.status!=="retired"&&a.status!=="disposed"),color:"emerald"},
+  {id:"retired",name:"มูลค่าปลดระวางและตัดจำหน่าย",hint:"รวม Retired, Disposed และรายการสถานะเดิมที่ไม่พร้อมใช้งาน/สูญหาย",items:assets.filter(a=>a.status==="retired"||a.status==="disposed"),color:"amber"}
  ].map(g=>({
   ...g,value:g.items.filter(valid).reduce((sum,a)=>sum+Number(a.assetValue),0),
   known:g.items.filter(valid).length,
